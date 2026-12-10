@@ -117,6 +117,21 @@ namespace Tech_Support_Library
             return GetInfo();
         }
 
+        internal void RestoreValues(Client client, SupportSpecialist? specialist, RequestResult? result)
+        {
+            Client = client ?? throw new ArgumentNullException(nameof(client));
+            client.Requests.Add(this);
+
+            AssignedSpecialist = specialist;
+
+            if (specialist != null)
+                specialist.AssignedRequests.Add(this);
+
+            Result = result;
+        }
+
+
+
         protected SupportRequest(string description, RequestPriority priority)
         {
             if (string.IsNullOrWhiteSpace(description))
