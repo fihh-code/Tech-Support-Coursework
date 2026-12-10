@@ -57,6 +57,32 @@ namespace Tech_Support_Library
             StatusChanged?.Invoke(this, new RequestStatusChangedEventArgs(RequestNumber, oldStatus, newStatus));
         }
 
+        public List<RequestMessage> Messages { get; private set; } = new List<RequestMessage>();
+
+        internal void AddMessage(RequestMessage message)
+        {
+            if (message == null)
+                throw new ArgumentNullException(nameof(message));
+
+            if (message.RequestNumber != RequestNumber)
+                throw new InvalidOperationException("Сообщение относится к другой заявке");
+
+            Messages.Add(message);
+        }
+
+        internal void RestoreMessages(List<RequestMessage> messages)
+        {
+            if (messages == null)
+                throw new ArgumentNullException(nameof(messages));
+
+            if (messages.Exists(m => m.RequestNumber != RequestNumber))
+                throw new InvalidOperationException("Среди сообщений есть записи от другой заявки");
+
+            Messages.Clear();
+            foreach (RequestMessage message in messages)
+                AddMessage(message);
+        }
+
         public RequestResult? Result { get; private set; }
         public void CloseRequest(string workDescription)
         {
