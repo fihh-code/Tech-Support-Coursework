@@ -1,4 +1,4 @@
-using Tech_Support_Library;
+﻿using Tech_Support_Library;
 using System.Drawing;
 
 namespace Tech_Support_Forms
@@ -45,7 +45,12 @@ namespace Tech_Support_Forms
             statLabel0.Text = IsClient ? "Новые" : "Ожидают принятия";
             statLabel1.Text = IsClient ? "В работе" : "Мои активные";
             statLabel2.Text = IsClient ? "Закрытые" : "Мои выполненные";
-            Shown += (s, e) => Reload();
+            Shown += Form_Shown;
+        }
+
+        private void Form_Shown(object? sender, EventArgs e)
+        {
+            Reload();
         }
 
         private SupportRequest? SelectedRequest()
@@ -57,63 +62,72 @@ namespace Tech_Support_Forms
         {
             if (user == null) return;
             int selected = SelectedRequest()?.RequestNumber ?? 0;
-            if (Ui.Run(this, () =>
+            try
             {
+                UseWaitCursor = true;
                 SupportRequestDB db = new SupportRequestDB();
                 allRequests = IsClient ? db.GetRequestsByClient(user.ParticipantId) : db.GetRequests();
-            }))
-            {
-                statValue0.Text = allRequests.Count(r => r.Status == SupportRequest.RequestStatus.New && r.AssignedSpecialist == null).ToString();
-                statValue1.Text = allRequests.Count(r => r.Status == SupportRequest.RequestStatus.InProgress && (IsClient || r.AssignedSpecialist?.SpecialistId == user.ParticipantId)).ToString();
-                statValue2.Text = allRequests.Count(r => r.Status == SupportRequest.RequestStatus.Closed && (IsClient || r.AssignedSpecialist?.SpecialistId == user.ParticipantId)).ToString();
-                ApplyFilter(selected);
             }
-            else
+            catch (Exception ex)
             {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 allRequests.Clear();
                 statValue0.Text = statValue1.Text = statValue2.Text = "—";
                 ApplyFilter();
                 footerLabel.Text = "Не удалось загрузить заявки. Нажмите «Обновить».";
+                return;
             }
+            finally { UseWaitCursor = false; }
+            int newCount = 0;
+            int activeCount = 0;
+            int closedCount = 0;
+            foreach (SupportRequest request in allRequests)
+            {
+                if (request.Status == SupportRequest.RequestStatus.New && request.AssignedSpecialist == null) newCount++;
+                if (IsClient || request.AssignedSpecialist?.SpecialistId == user.ParticipantId)
+                {
+                    if (request.Status == SupportRequest.RequestStatus.InProgress) activeCount++;
+                    if (request.Status == SupportRequest.RequestStatus.Closed) closedCount++;
+                }
+            }
+            statValue0.Text = newCount.ToString();
+            statValue1.Text = activeCount.ToString();
+            statValue2.Text = closedCount.ToString();
+            ApplyFilter(selected);
         }
 
         private void ApplyFilter(int selected = 0)
         {
             if (user == null) return;
-            IEnumerable<SupportRequest> items = allRequests;
-            if (!IsClient)
-            {
-                if (section == 0)
-                    items = items.Where(r => r.Status == SupportRequest.RequestStatus.New && r.AssignedSpecialist == null);
-                else if (section == 1)
-                    items = items.Where(r => r.AssignedSpecialist?.SpecialistId == user.ParticipantId && r.Status == SupportRequest.RequestStatus.InProgress);
-                else
-                    items = items.Where(r => r.AssignedSpecialist?.SpecialistId == user.ParticipantId && r.Status == SupportRequest.RequestStatus.Closed);
-            }
-
-            if (statusFilter.SelectedIndex > 0)
-                items = items.Where(r => (int)r.Status == statusFilter.SelectedIndex - 1);
-            if (priorityFilter.SelectedIndex > 0)
-                items = items.Where(r => (int)r.Priority == priorityFilter.SelectedIndex - 1);
-
             string search = searchBox.Text.Trim();
-            if (search.Length > 0)
-                items = items.Where(r => r.RequestNumber.ToString().Contains(search) ||
-                    r.Description.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    Ui.Target(r).Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    (r.Client?.FullName ?? "").Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    (r.AssignedSpecialist?.SpecialistName ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
-
-            List<SupportRequest> filtered = items.OrderByDescending(r => r.RequestNumber).ToList();
+            List<SupportRequest> filtered = new List<SupportRequest>();
+            foreach (SupportRequest request in allRequests)
+            {
+                if (!IsClient)
+                {
+                    if (section == 0 && !Ui.CanTake(user, request)) continue;
+                    if (section == 1 && !Ui.CanWork(user, request)) continue;
+                    if (section == 2 && (request.AssignedSpecialist?.SpecialistId != user.ParticipantId || request.Status != SupportRequest.RequestStatus.Closed)) continue;
+                }
+                if (statusFilter.SelectedIndex > 0 && (int)request.Status != statusFilter.SelectedIndex - 1) continue;
+                if (priorityFilter.SelectedIndex > 0 && (int)request.Priority != priorityFilter.SelectedIndex - 1) continue;
+                if (search.Length > 0)
+                {
+                    string clientName = request.Client?.FullName ?? "";
+                    string specialistName = request.AssignedSpecialist?.SpecialistName ?? "";
+                    bool found = request.RequestNumber.ToString().Contains(search) || request.Description.Contains(search, StringComparison.OrdinalIgnoreCase) || Ui.Target(request).Contains(search, StringComparison.OrdinalIgnoreCase) || clientName.Contains(search, StringComparison.OrdinalIgnoreCase) || specialistName.Contains(search, StringComparison.OrdinalIgnoreCase);
+                    if (!found) continue;
+                }
+                filtered.Add(request);
+            }
+            filtered.Sort(CompareRequests);
             updating = true;
             try
             {
                 requestsGrid.Rows.Clear();
                 foreach (SupportRequest request in filtered)
                 {
-                    int index = requestsGrid.Rows.Add(request.RequestNumber, request.Description.Replace('\n', ' ').Replace('\r', ' '), request.RequestType,
-                        Ui.Target(request), Ui.Priority(request.Priority), Ui.Status(request.Status), request.DateOfCreate,
-                        IsClient ? request.AssignedSpecialist?.SpecialistName ?? "Не назначен" : request.Client?.FullName ?? "—");
+                    int index = requestsGrid.Rows.Add(request.RequestNumber, request.Description.Replace('\n', ' ').Replace('\r', ' '), request.RequestType, Ui.Target(request), Ui.Priority(request.Priority), Ui.Status(request.Status), request.DateOfCreate, IsClient ? request.AssignedSpecialist?.SpecialistName ?? "Не назначен" : request.Client?.FullName ?? "—");
                     DataGridViewRow row = requestsGrid.Rows[index];
                     row.Tag = request;
                     if (request.Priority == SupportRequest.RequestPriority.High)
@@ -136,12 +150,22 @@ namespace Tech_Support_Forms
             UpdateButtons();
         }
 
+        private int CompareRequests(SupportRequest first, SupportRequest second)
+        {
+            return second.RequestNumber.CompareTo(first.RequestNumber);
+        }
+
+        private bool CanEdit(SupportRequest request)
+        {
+            return user.Role == CommunicationRole.Client && request.Client?.ClientId == user.ParticipantId && request.Status == SupportRequest.RequestStatus.New && request.AssignedSpecialist == null;
+        }
+
         private void UpdateButtons()
         {
             if (user == null || updating) return;
             SupportRequest? request = SelectedRequest();
             openButton.Enabled = request != null;
-            editButton.Enabled = deleteButton.Enabled = request != null && Ui.CanEdit(user, request);
+            editButton.Enabled = deleteButton.Enabled = request != null && CanEdit(request);
             takeButton.Visible = !IsClient && section == 0;
             takeButton.Enabled = request != null && Ui.CanTake(user, request);
         }
@@ -152,19 +176,53 @@ namespace Tech_Support_Forms
             Ui.SelectTab(newTabButton, section == 0);
             Ui.SelectTab(myTabButton, section == 1);
             Ui.SelectTab(historyTabButton, section == 2);
-            sectionLabel.Text = section == 0 ? "Новые заявки" : section == 1 ? "Мои заявки в работе" : "История выполненных заявок";
+            if (section == 0) sectionLabel.Text = "Новые заявки";
+            else if (section == 1) sectionLabel.Text = "Мои заявки в работе";
+            else sectionLabel.Text = "История выполненных заявок";
             statusFilter.SelectedIndex = 0;
             Reload();
         }
 
-        private void FilterChanged(object? sender, EventArgs e) { if (!updating) ApplyFilter(SelectedRequest()?.RequestNumber ?? 0); }
-        private void RequestsGrid_SelectionChanged(object? sender, EventArgs e) { UpdateButtons(); }
-        private void RequestsGrid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e) { if (e.RowIndex >= 0) OpenSelected(); }
-        private void NewTabButton_Click(object? sender, EventArgs e) { SetSection(0); }
-        private void MyTabButton_Click(object? sender, EventArgs e) { SetSection(1); }
-        private void HistoryTabButton_Click(object? sender, EventArgs e) { SetSection(2); }
-        private void RefreshButton_Click(object? sender, EventArgs e) { Reload(); }
-        private void LogoutButton_Click(object? sender, EventArgs e) { Close(); }
+        private void FilterChanged(object? sender, EventArgs e)
+        {
+            if (!updating) ApplyFilter(SelectedRequest()?.RequestNumber ?? 0);
+        }
+
+        private void RequestsGrid_SelectionChanged(object? sender, EventArgs e)
+        {
+            UpdateButtons();
+        }
+
+        private void RequestsGrid_CellDoubleClick(object? sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex >= 0) OpenSelected();
+        }
+
+        private void NewTabButton_Click(object? sender, EventArgs e)
+        {
+            SetSection(0);
+        }
+
+        private void MyTabButton_Click(object? sender, EventArgs e)
+        {
+            SetSection(1);
+        }
+
+        private void HistoryTabButton_Click(object? sender, EventArgs e)
+        {
+            SetSection(2);
+        }
+
+        private void RefreshButton_Click(object? sender, EventArgs e)
+        {
+            Reload();
+        }
+
+        private void LogoutButton_Click(object? sender, EventArgs e)
+        {
+            Close();
+        }
+
         private void ResetButton_Click(object? sender, EventArgs e)
         {
             searchBox.Clear();
@@ -187,12 +245,15 @@ namespace Tech_Support_Forms
             Reload();
         }
 
-        private void OpenButton_Click(object? sender, EventArgs e) { OpenSelected(); }
+        private void OpenButton_Click(object? sender, EventArgs e)
+        {
+            OpenSelected();
+        }
 
         private void EditButton_Click(object? sender, EventArgs e)
         {
             SupportRequest? request = SelectedRequest();
-            if (request == null || !Ui.CanEdit(user, request)) return;
+            if (request == null || !CanEdit(request)) return;
             using (CreateRequestForm form = new CreateRequestForm(user.ParticipantId, request.RequestNumber))
                 if (form.ShowDialog(this) == DialogResult.OK) Reload();
         }
@@ -200,14 +261,20 @@ namespace Tech_Support_Forms
         private void DeleteButton_Click(object? sender, EventArgs e)
         {
             SupportRequest? request = SelectedRequest();
-            if (request == null || !Ui.CanEdit(user, request)) return;
-            if (!Ui.Confirm(this, $"Удалить новую заявку №{request.RequestNumber}?")) return;
-            Ui.Run(this, () =>
+            if (request == null || !CanEdit(request)) return;
+            if (MessageBox.Show(this, $"Удалить новую заявку №{request.RequestNumber}?", "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            try
             {
+                UseWaitCursor = true;
                 SupportRequest current = Ui.GetRequest(request.RequestNumber);
-                if (!Ui.CanEdit(user, current)) throw new InvalidOperationException("Можно удалить только свою новую заявку.");
+                if (!CanEdit(current)) throw new InvalidOperationException("Можно удалить только свою новую заявку.");
                 new SupportRequestDB().DeleteRequest(current.RequestNumber);
-            });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally { UseWaitCursor = false; }
             Reload();
         }
 
@@ -215,12 +282,20 @@ namespace Tech_Support_Forms
         {
             SupportRequest? request = SelectedRequest();
             if (request == null || !Ui.CanTake(user, request)) return;
-            if (Ui.Run(this, () => Ui.TakeRequest(user, request.RequestNumber)))
+            try
             {
-                SetSection(1);
-                footerLabel.Text = $"Заявка №{request.RequestNumber} принята в работу.";
+                UseWaitCursor = true;
+                Ui.TakeRequest(user, request.RequestNumber);
             }
-            else Reload();
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Reload();
+                return;
+            }
+            finally { UseWaitCursor = false; }
+            SetSection(1);
+            footerLabel.Text = $"Заявка №{request.RequestNumber} принята в работу.";
         }
 
         private void ReferencesButton_Click(object? sender, EventArgs e)

@@ -1,4 +1,4 @@
-using Tech_Support_Library;
+﻿using Tech_Support_Library;
 using System.Drawing;
 
 namespace Tech_Support_Forms
@@ -8,6 +8,7 @@ namespace Tech_Support_Forms
         private IRequestCommunication user = null!;
         private int requestNumber;
         private SupportRequest? current;
+        private string statusNotice = "Заявка завершена.";
 
         public RequestDetailsForm()
         {
@@ -15,7 +16,7 @@ namespace Tech_Support_Forms
             closeButton.DialogResult = DialogResult.Cancel;
             priorityBox.Items.AddRange(new object[] { "Низкий", "Средний", "Высокий" });
             priorityBox.SelectedIndex = 1;
-            messageBox.TextChanged += (s, e) => UpdateActions();
+            messageBox.TextChanged += MessageBox_TextChanged;
         }
 
         public RequestDetailsForm(IRequestCommunication user, int requestNumber) : this()
@@ -23,27 +24,47 @@ namespace Tech_Support_Forms
             this.user = user;
             this.requestNumber = requestNumber;
             titleLabel.Text = $"Заявка №{requestNumber}";
-            Shown += (s, e) => Reload();
+            Shown += Form_Shown;
+        }
+
+        private void Form_Shown(object? sender, EventArgs e)
+        {
+            Reload();
+        }
+
+        private void MessageBox_TextChanged(object? sender, EventArgs e)
+        {
+            UpdateActions();
+        }
+
+        private bool CanView(SupportRequest request)
+        {
+            if (user.Role == CommunicationRole.Client)
+                return request.Client?.ClientId == user.ParticipantId;
+            return request.AssignedSpecialist?.SpecialistId == user.ParticipantId || (request.Status == SupportRequest.RequestStatus.New && request.AssignedSpecialist == null);
         }
 
         private SupportRequest ReadAvailableRequest()
         {
             SupportRequest request = Ui.GetRequest(requestNumber);
-            if (!Ui.CanView(user, request)) throw new InvalidOperationException("Заявка больше недоступна для просмотра.");
+            if (!CanView(request)) throw new InvalidOperationException("Заявка больше недоступна для просмотра.");
             return request;
         }
 
         private void Reload()
         {
             if (user == null) return;
-            SupportRequest? request = null;
-            if (!Ui.Run(this, () =>
+            SupportRequest request;
+            try
             {
+                UseWaitCursor = true;
                 request = ReadAvailableRequest();
                 // Переписка загружается в тот же объект заявки, который связан с обоими участниками.
                 new RequestMessageDB().LoadMessages(request);
-            }))
+            }
+            catch (Exception ex)
             {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 current = null;
                 metaLabel.Text = "Не удалось загрузить заявку. Нажмите «Обновить».";
                 statusLabel.Text = "Недоступна";
@@ -53,17 +74,27 @@ namespace Tech_Support_Forms
                 UpdateActions();
                 return;
             }
-            current = request!;
+            finally { UseWaitCursor = false; }
+            current = request;
             statusLabel.Text = Ui.Status(current.Status);
             statusLabel.ForeColor = current.Status == SupportRequest.RequestStatus.Closed ? Color.FromArgb(24, 110, 70) : Color.FromArgb(36, 89, 166);
-            string target = current is EquipmentRequest equipment
-                ? $"Оборудование: {Ui.Target(current)}\r\nРасположение: {equipment.Device.Location}"
-                : current is SoftwareRequest software ? $"Программа: {software.SoftwareName}\r\nДействие: {Ui.ActionName(software.Action)}" : Ui.Target(current);
+            string target = Ui.Target(current);
+            if (current is EquipmentRequest equipment)
+                target = $"Оборудование: {target}\r\nРасположение: {equipment.Device.Location}";
+            else if (current is SoftwareRequest software)
+            {
+                string action = software.Action.ToString();
+                if (software.Action == SoftwareRequest.SoftwareAction.Installation) action = "Установка";
+                else if (software.Action == SoftwareRequest.SoftwareAction.Configuration) action = "Настройка";
+                else if (software.Action == SoftwareRequest.SoftwareAction.Troubleshooting) action = "Устранение ошибки";
+                target = $"Программа: {software.SoftwareName}\r\nДействие: {action}";
+            }
             metaLabel.Text = $"Тип: {current.RequestType}\r\n{target}\r\nПриоритет: {Ui.Priority(current.Priority)}\r\nСоздана: {current.DateOfCreate:dd.MM.yyyy HH:mm}\r\nЗаявитель: {current.Client?.FullName}\r\nСпециалист: {current.AssignedSpecialist?.SpecialistName ?? "Не назначен"}";
             descriptionBox.Text = current.Description;
-            resultBox.Text = current.Status == SupportRequest.RequestStatus.Closed
-                ? $"Завершена: {current.Result.ClosedAt:dd.MM.yyyy HH:mm}\r\n{current.Result.WorkDescription}"
-                : "Результат появится после завершения заявки.";
+            if (current.Status == SupportRequest.RequestStatus.Closed)
+                resultBox.Text = $"Завершена: {current.Result.ClosedAt:dd.MM.yyyy HH:mm}\r\n{current.Result.WorkDescription}";
+            else
+                resultBox.Text = "Результат появится после завершения заявки.";
             priorityBox.SelectedIndex = (int)current.Priority;
             RenderChat(current);
             UpdateActions();
@@ -98,26 +129,33 @@ namespace Tech_Support_Forms
         {
             bool take = user != null && current != null && Ui.CanTake(user, current);
             bool work = user != null && current != null && Ui.CanWork(user, current);
-            bool chat = current != null && current.Status == SupportRequest.RequestStatus.InProgress && current.AssignedSpecialist != null && user != null && Ui.CanView(user, current);
+            bool chat = current != null && current.Status == SupportRequest.RequestStatus.InProgress && current.AssignedSpecialist != null && user != null && CanView(current);
             takeButton.Visible = take;
             priorityBox.Visible = priorityButton.Visible = finishButton.Visible = work;
             messageBox.Enabled = chat;
             sendButton.Enabled = chat && !string.IsNullOrWhiteSpace(messageBox.Text);
-            chatHint.Text = current == null ? "Переписка недоступна." : current.Status == SupportRequest.RequestStatus.New
-                ? "Переписка откроется после принятия заявки." : current.Status == SupportRequest.RequestStatus.Closed
-                ? "Заявка закрыта. История доступна для чтения." : "Для получения новых сообщений нажмите «Обновить».";
+            if (current == null) chatHint.Text = "Переписка недоступна.";
+            else if (current.Status == SupportRequest.RequestStatus.New) chatHint.Text = "Переписка откроется после принятия заявки.";
+            else if (current.Status == SupportRequest.RequestStatus.Closed) chatHint.Text = "Заявка закрыта. История доступна для чтения.";
+            else chatHint.Text = "Для получения новых сообщений нажмите «Обновить».";
         }
 
-        private void RefreshButton_Click(object? sender, EventArgs e) { Reload(); }
+        private void RefreshButton_Click(object? sender, EventArgs e)
+        {
+            Reload();
+        }
 
         private void SendButton_Click(object? sender, EventArgs e)
         {
             if (string.IsNullOrWhiteSpace(messageBox.Text)) return;
-            if (Ui.Run(this, () =>
+            try
             {
+                UseWaitCursor = true;
                 SupportRequest request = ReadAvailableRequest();
-                Client client = request.Client ?? throw new InvalidOperationException("Клиент не найден.");
-                SupportSpecialist specialist = request.AssignedSpecialist ?? throw new InvalidOperationException("Специалист ещё не назначен.");
+                Client? client = request.Client;
+                SupportSpecialist? specialist = request.AssignedSpecialist;
+                if (client == null) throw new InvalidOperationException("Клиент не найден.");
+                if (specialist == null) throw new InvalidOperationException("Специалист ещё не назначен.");
                 if (request.Status != SupportRequest.RequestStatus.InProgress)
                     throw new InvalidOperationException("Переписка доступна только по заявкам в работе.");
                 RequestMessageDB db = new RequestMessageDB();
@@ -127,28 +165,55 @@ namespace Tech_Support_Forms
                     db.SendAndSave(client, specialist, request, messageBox.Text);
                 else
                     db.SendAndSave(specialist, client, request, messageBox.Text);
-            })) messageBox.Clear();
+                messageBox.Clear();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally { UseWaitCursor = false; }
             Reload();
         }
 
         private void TakeButton_Click(object? sender, EventArgs e)
         {
-            if (Ui.Run(this, () => Ui.TakeRequest(user, requestNumber)))
-                Ui.Notice(this, "Заявка принята в работу.");
+            try
+            {
+                UseWaitCursor = true;
+                Ui.TakeRequest(user, requestNumber);
+                MessageBox.Show(this, "Заявка принята в работу.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally { UseWaitCursor = false; }
             Reload();
         }
 
         private void PriorityButton_Click(object? sender, EventArgs e)
         {
             if (priorityBox.SelectedIndex < 0) return;
-            if (Ui.Run(this, () =>
+            try
             {
+                UseWaitCursor = true;
                 SupportRequest request = ReadAvailableRequest();
                 if (!Ui.CanWork(user, request)) throw new InvalidOperationException("Изменять приоритет может только назначенный специалист.");
                 request.PriorityChange((SupportRequest.RequestPriority)priorityBox.SelectedIndex);
                 new SupportRequestDB().UpdateRequest(request);
-            })) Ui.Notice(this, "Приоритет сохранён.");
+                MessageBox.Show(this, "Приоритет сохранён.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally { UseWaitCursor = false; }
             Reload();
+        }
+
+        private void Request_StatusChanged(object? sender, RequestStatusChangedEventArgs args)
+        {
+            statusNotice = $"Статус заявки №{args.RequestNumber} изменён: {Ui.Status(args.NewStatus)}.";
         }
 
         private void FinishButton_Click(object? sender, EventArgs e)
@@ -157,15 +222,23 @@ namespace Tech_Support_Forms
             using (CloseRequestForm form = new CloseRequestForm(requestNumber))
             {
                 if (form.ShowDialog(this) != DialogResult.OK) return;
-                string notice = "Заявка завершена.";
-                if (Ui.Run(this, () =>
+                statusNotice = "Заявка завершена.";
+                try
                 {
+                    UseWaitCursor = true;
                     SupportRequest request = ReadAvailableRequest();
                     if (!Ui.CanWork(user, request)) throw new InvalidOperationException("Заявку может завершить только назначенный специалист.");
-                    request.StatusChanged += (s, args) => notice = $"Статус заявки №{args.RequestNumber} изменён: {Ui.Status(args.NewStatus)}.";
+                    request.StatusChanged += Request_StatusChanged;
                     request.CloseRequest(form.WorkDescription);
+                    request.StatusChanged -= Request_StatusChanged;
                     new SupportRequestDB().UpdateRequest(request);
-                })) Ui.Notice(this, notice);
+                    MessageBox.Show(this, statusNotice, "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                finally { UseWaitCursor = false; }
             }
             Reload();
         }

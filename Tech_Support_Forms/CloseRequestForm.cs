@@ -1,4 +1,4 @@
-namespace Tech_Support_Forms
+﻿namespace Tech_Support_Forms
 {
     public partial class CloseRequestForm : Form
     {
@@ -19,11 +19,11 @@ namespace Tech_Support_Forms
         {
             if (string.IsNullOrWhiteSpace(workBox.Text))
             {
-                Ui.Notice(this, "Укажите результат выполненных работ.");
+                MessageBox.Show(this, "Укажите результат выполненных работ.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 workBox.Focus();
                 return;
             }
-            if (!Ui.Confirm(this, "Завершить заявку? После этого отправлять сообщения и изменять заявку нельзя.")) return;
+            if (MessageBox.Show(this, "Завершить заявку? После этого отправлять сообщения и изменять заявку нельзя.", "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             WorkDescription = workBox.Text.Trim();
             DialogResult = DialogResult.OK;
             Close();

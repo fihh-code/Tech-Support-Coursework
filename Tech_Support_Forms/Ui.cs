@@ -1,4 +1,4 @@
-using Tech_Support_Library;
+﻿using Tech_Support_Library;
 using Microsoft.Data.SqlClient;
 using System.Drawing;
 
@@ -8,35 +8,18 @@ namespace Tech_Support_Forms
     {
         public static string Status(SupportRequest.RequestStatus status)
         {
-            return status switch
-            {
-                SupportRequest.RequestStatus.New => "Новая",
-                SupportRequest.RequestStatus.InProgress => "В работе",
-                SupportRequest.RequestStatus.Closed => "Закрыта",
-                _ => status.ToString()
-            };
+            if (status == SupportRequest.RequestStatus.New) return "Новая";
+            if (status == SupportRequest.RequestStatus.InProgress) return "В работе";
+            if (status == SupportRequest.RequestStatus.Closed) return "Закрыта";
+            return status.ToString();
         }
 
         public static string Priority(SupportRequest.RequestPriority priority)
         {
-            return priority switch
-            {
-                SupportRequest.RequestPriority.Low => "Низкий",
-                SupportRequest.RequestPriority.Medium => "Средний",
-                SupportRequest.RequestPriority.High => "Высокий",
-                _ => priority.ToString()
-            };
-        }
-
-        public static string ActionName(SoftwareRequest.SoftwareAction action)
-        {
-            return action switch
-            {
-                SoftwareRequest.SoftwareAction.Installation => "Установка",
-                SoftwareRequest.SoftwareAction.Configuration => "Настройка",
-                SoftwareRequest.SoftwareAction.Troubleshooting => "Устранение ошибки",
-                _ => action.ToString()
-            };
+            if (priority == SupportRequest.RequestPriority.Low) return "Низкий";
+            if (priority == SupportRequest.RequestPriority.Medium) return "Средний";
+            if (priority == SupportRequest.RequestPriority.High) return "Высокий";
+            return priority.ToString();
         }
 
         public static string Target(SupportRequest request)
@@ -48,38 +31,16 @@ namespace Tech_Support_Forms
             return "";
         }
 
-        public static bool Run(Form owner, Action action)
+        public static string ErrorText(Exception ex)
         {
-            try
+            if (ex is SqlException sql)
             {
-                owner.UseWaitCursor = true;
-                action();
-                return true;
+                if (sql.Number == 547)
+                    return "Операция невозможна: запись связана с другими данными. Проверьте связанные заявки и справочники.";
+                if (sql.Number == 2601 || sql.Number == 2627)
+                    return "Такая запись уже существует. Проверьте введённые данные.";
             }
-            catch (Exception ex)
-            {
-                string message = ex.Message;
-                if (ex is SqlException sql && sql.Number == 547)
-                    message = "Операция невозможна: запись связана с другими данными. Проверьте связанные заявки и справочники.";
-                else if (ex is SqlException duplicate && (duplicate.Number == 2601 || duplicate.Number == 2627))
-                    message = "Такая запись уже существует. Проверьте введённые данные.";
-                MessageBox.Show(owner, message, "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-            finally
-            {
-                owner.UseWaitCursor = false;
-            }
-        }
-
-        public static void Notice(Form owner, string message)
-        {
-            MessageBox.Show(owner, message, "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-
-        public static bool Confirm(Form owner, string message)
-        {
-            return MessageBox.Show(owner, message, "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            return ex.Message;
         }
 
         public static void SelectTab(Button button, bool selected)
@@ -99,21 +60,9 @@ namespace Tech_Support_Forms
 
         public static SupportRequest GetRequest(int number)
         {
-            return new SupportRequestDB().GetRequest(number) ?? throw new InvalidOperationException("Заявка больше не существует. Обновите список.");
-        }
-
-        public static bool CanView(IRequestCommunication user, SupportRequest request)
-        {
-            if (user.Role == CommunicationRole.Client)
-                return request.Client?.ClientId == user.ParticipantId;
-            return request.AssignedSpecialist?.SpecialistId == user.ParticipantId ||
-                (request.Status == SupportRequest.RequestStatus.New && request.AssignedSpecialist == null);
-        }
-
-        public static bool CanEdit(IRequestCommunication user, SupportRequest request)
-        {
-            return user.Role == CommunicationRole.Client && request.Client?.ClientId == user.ParticipantId &&
-                request.Status == SupportRequest.RequestStatus.New && request.AssignedSpecialist == null;
+            SupportRequest? request = new SupportRequestDB().GetRequest(number);
+            if (request == null) throw new InvalidOperationException("Заявка больше не существует. Обновите список.");
+            return request;
         }
 
         public static bool CanTake(IRequestCommunication user, SupportRequest request)
@@ -123,8 +72,7 @@ namespace Tech_Support_Forms
 
         public static bool CanWork(IRequestCommunication user, SupportRequest request)
         {
-            return user.Role == CommunicationRole.Specialist && request.Status == SupportRequest.RequestStatus.InProgress &&
-                request.AssignedSpecialist?.SpecialistId == user.ParticipantId;
+            return user.Role == CommunicationRole.Specialist && request.Status == SupportRequest.RequestStatus.InProgress && request.AssignedSpecialist?.SpecialistId == user.ParticipantId;
         }
 
         public static void TakeRequest(IRequestCommunication user, int number)
@@ -132,8 +80,8 @@ namespace Tech_Support_Forms
             SupportRequest request = GetRequest(number);
             if (!CanTake(user, request))
                 throw new InvalidOperationException("Эта заявка уже принята или недоступна.");
-            SupportSpecialist specialist = new SupportSpecialistDB().GetSpecialist(user.ParticipantId)
-                ?? throw new InvalidOperationException("Специалист не найден в справочнике.");
+            SupportSpecialist? specialist = new SupportSpecialistDB().GetSpecialist(user.ParticipantId);
+            if (specialist == null) throw new InvalidOperationException("Специалист не найден в справочнике.");
             specialist.TakeRequest(request);
             new SupportRequestDB().UpdateRequest(request);
         }

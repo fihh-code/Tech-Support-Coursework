@@ -1,4 +1,4 @@
-using Tech_Support_Library;
+﻿using Tech_Support_Library;
 
 namespace Tech_Support_Forms
 {
@@ -7,10 +7,7 @@ namespace Tech_Support_Forms
         private int clientId;
         private int requestNumber;
         private bool loaded;
-        private sealed record EquipmentItem(Equipment Device)
-        {
-            public override string ToString() => $"{Device.Name} — инв. №{Device.InventoryNumber}";
-        }
+        private List<Equipment> equipmentList = new List<Equipment>();
 
         public CreateRequestForm()
         {
@@ -27,17 +24,24 @@ namespace Tech_Support_Forms
         {
             this.clientId = clientId;
             this.requestNumber = requestNumber;
-            Shown += (s, e) => LoadData();
+            Shown += Form_Shown;
+        }
+
+        private void Form_Shown(object? sender, EventArgs e)
+        {
+            LoadData();
         }
 
         private void LoadData()
         {
-            loaded = Ui.Run(this, () =>
+            try
             {
+                UseWaitCursor = true;
                 if (requestNumber == 0)
                 {
-                    foreach (Equipment device in new EquipmentDB().GetEquipments())
-                        equipmentBox.Items.Add(new EquipmentItem(device));
+                    equipmentList = new EquipmentDB().GetEquipments();
+                    foreach (Equipment device in equipmentList)
+                        equipmentBox.Items.Add($"{device.Name} — инв. №{device.InventoryNumber}");
                     if (equipmentBox.Items.Count > 0) equipmentBox.SelectedIndex = 0;
                     else locationLabel.Text = "Нет оборудования в справочнике. Можно выбрать заявку на ПО.";
                 }
@@ -54,7 +58,8 @@ namespace Tech_Support_Forms
                     if (request is EquipmentRequest equipment)
                     {
                         equipmentRadio.Checked = true;
-                        equipmentBox.Items.Add(new EquipmentItem(equipment.Device));
+                        equipmentList.Add(equipment.Device);
+                        equipmentBox.Items.Add($"{equipment.Device.Name} — инв. №{equipment.Device.InventoryNumber}");
                         equipmentBox.SelectedIndex = 0;
                     }
                     else if (request is SoftwareRequest software)
@@ -67,7 +72,14 @@ namespace Tech_Support_Forms
                     equipmentBox.Enabled = softwareNameBox.Enabled = actionBox.Enabled = false;
                     hintLabel.Text = "Можно изменить описание и приоритет новой заявки.";
                 }
-            });
+                loaded = true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                loaded = false;
+            }
+            finally { UseWaitCursor = false; }
             saveButton.Enabled = loaded;
         }
 
@@ -79,7 +91,11 @@ namespace Tech_Support_Forms
 
         private void EquipmentChanged(object? sender, EventArgs e)
         {
-            locationLabel.Text = equipmentBox.SelectedItem is EquipmentItem item ? $"Расположение: {item.Device.Location}" : "Выберите оборудование.";
+            int index = equipmentBox.SelectedIndex;
+            if (index >= 0 && index < equipmentList.Count)
+                locationLabel.Text = $"Расположение: {equipmentList[index].Location}";
+            else
+                locationLabel.Text = "Выберите оборудование.";
         }
 
         private void SaveButton_Click(object? sender, EventArgs e)
@@ -87,32 +103,34 @@ namespace Tech_Support_Forms
             if (!loaded) return;
             if (string.IsNullOrWhiteSpace(descriptionBox.Text))
             {
-                Ui.Notice(this, "Опишите проблему или требуемую работу.");
+                MessageBox.Show(this, "Опишите проблему или требуемую работу.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 descriptionBox.Focus();
                 return;
             }
-            if (requestNumber == 0 && equipmentRadio.Checked && equipmentBox.SelectedItem == null)
+            if (requestNumber == 0 && equipmentRadio.Checked && equipmentBox.SelectedIndex < 0)
             {
-                Ui.Notice(this, "Выберите оборудование из справочника.");
+                MessageBox.Show(this, "Выберите оборудование из справочника.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 equipmentBox.Focus();
                 return;
             }
             if (requestNumber == 0 && softwareRadio.Checked && string.IsNullOrWhiteSpace(softwareNameBox.Text))
             {
-                Ui.Notice(this, "Введите название программы.");
+                MessageBox.Show(this, "Введите название программы.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 softwareNameBox.Focus();
                 return;
             }
-            if (!Ui.Run(this, () =>
+            try
             {
+                UseWaitCursor = true;
                 SupportRequestDB db = new SupportRequestDB();
                 SupportRequest.RequestPriority priority = (SupportRequest.RequestPriority)priorityBox.SelectedIndex;
                 if (requestNumber == 0)
                 {
-                    Client client = new ClientDB().GetClient(clientId) ?? throw new InvalidOperationException("Сотрудник не найден.");
+                    Client? client = new ClientDB().GetClient(clientId);
+                    if (client == null) throw new InvalidOperationException("Сотрудник не найден.");
                     SupportRequest request;
                     if (equipmentRadio.Checked)
-                        request = new EquipmentRequest(descriptionBox.Text, priority, ((EquipmentItem)equipmentBox.SelectedItem!).Device);
+                        request = new EquipmentRequest(descriptionBox.Text, priority, equipmentList[equipmentBox.SelectedIndex]);
                     else
                         request = new SoftwareRequest(descriptionBox.Text, priority, softwareNameBox.Text, (SoftwareRequest.SoftwareAction)actionBox.SelectedIndex);
                     request.AssignClient(client);
@@ -128,8 +146,14 @@ namespace Tech_Support_Forms
                     request.PriorityChange(priority);
                     db.UpdateRequest(request);
                 }
-            })) return;
-            Ui.Notice(this, $"Заявка №{requestNumber} сохранена.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            finally { UseWaitCursor = false; }
+            MessageBox.Show(this, $"Заявка №{requestNumber} сохранена.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
             DialogResult = DialogResult.OK;
             Close();
         }

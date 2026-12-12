@@ -1,4 +1,4 @@
-using Tech_Support_Library;
+﻿using Tech_Support_Library;
 
 namespace Tech_Support_Forms
 {
@@ -18,7 +18,12 @@ namespace Tech_Support_Forms
         public ReferenceDataForm(int specialistId) : this()
         {
             this.specialistId = specialistId;
-            Shown += (s, e) => LoadData();
+            Shown += Form_Shown;
+        }
+
+        private void Form_Shown(object? sender, EventArgs e)
+        {
+            LoadData();
         }
 
         private void LoadData()
@@ -31,8 +36,10 @@ namespace Tech_Support_Forms
                 Ui.AddColumn(dataGrid, "Id", section == 2 ? "Инв. номер" : "ID", 65, 75);
                 Ui.AddColumn(dataGrid, "Name", section == 2 ? "Название" : "ФИО", 160, 140);
                 Ui.AddColumn(dataGrid, "Second", section == 2 ? "Расположение" : "Электронная почта", 150, 140);
-                bool loaded = Ui.Run(this, () =>
+                bool loaded = false;
+                try
                 {
+                    UseWaitCursor = true;
                     if (section == 0)
                         foreach (Client client in new ClientDB().GetClients())
                             AddRow(client, client.ClientId, client.FullName, client.Email);
@@ -42,7 +49,13 @@ namespace Tech_Support_Forms
                     else
                         foreach (Equipment equipment in new EquipmentDB().GetEquipments())
                             AddRow(equipment, equipment.InventoryNumber, equipment.Name, equipment.Location);
-                });
+                    loaded = true;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                finally { UseWaitCursor = false; }
                 saveButton.Enabled = loaded;
                 footerLabel.Text = loaded ? $"Записей: {dataGrid.Rows.Count}. Выберите строку для редактирования." : "Не удалось загрузить справочник.";
                 if (!loaded) dataGrid.Rows.Clear();
@@ -116,11 +129,30 @@ namespace Tech_Support_Forms
             }
         }
 
-        private void ClientsButton_Click(object? sender, EventArgs e) { SetSection(0); }
-        private void SpecialistsButton_Click(object? sender, EventArgs e) { SetSection(1); }
-        private void EquipmentButton_Click(object? sender, EventArgs e) { SetSection(2); }
-        private void RefreshButton_Click(object? sender, EventArgs e) { LoadData(); }
-        private void NewButton_Click(object? sender, EventArgs e) { ClearEditor(); }
+        private void ClientsButton_Click(object? sender, EventArgs e)
+        {
+            SetSection(0);
+        }
+
+        private void SpecialistsButton_Click(object? sender, EventArgs e)
+        {
+            SetSection(1);
+        }
+
+        private void EquipmentButton_Click(object? sender, EventArgs e)
+        {
+            SetSection(2);
+        }
+
+        private void RefreshButton_Click(object? sender, EventArgs e)
+        {
+            LoadData();
+        }
+
+        private void NewButton_Click(object? sender, EventArgs e)
+        {
+            ClearEditor();
+        }
 
         private void SaveButton_Click(object? sender, EventArgs e)
         {
@@ -129,18 +161,19 @@ namespace Tech_Support_Forms
             string inventory = inventoryBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(second) || (section == 2 && string.IsNullOrWhiteSpace(inventory)))
             {
-                Ui.Notice(this, "Заполните все поля записи.");
+                MessageBox.Show(this, "Заполните все поля записи.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             if (section != 2 && (!System.Net.Mail.MailAddress.TryCreate(second, out var address) || address.Address != second))
             {
-                Ui.Notice(this, "Введите корректный адрес электронной почты.");
+                MessageBox.Show(this, "Введите корректный адрес электронной почты.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 secondBox.Focus();
                 return;
             }
             string notice = "Изменения сохранены.";
-            if (!Ui.Run(this, () =>
+            try
             {
+                UseWaitCursor = true;
                 if (section == 0)
                 {
                     ClientDB db = new ClientDB();
@@ -185,8 +218,14 @@ namespace Tech_Support_Forms
                         notice = "Оборудование добавлено.";
                     }
                 }
-            })) return;
-            Ui.Notice(this, notice);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            finally { UseWaitCursor = false; }
+            MessageBox.Show(this, notice, "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
             LoadData();
         }
 
@@ -195,20 +234,25 @@ namespace Tech_Support_Forms
             if (selected == null) return;
             if (selected is SupportSpecialist current && current.SpecialistId == specialistId)
             {
-                Ui.Notice(this, "Нельзя удалить специалиста, под которым выполнен вход.");
+                MessageBox.Show(this, "Нельзя удалить специалиста, под которым выполнен вход.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            if (!Ui.Confirm(this, $"Удалить запись «{nameBox.Text}»?")) return;
-            if (Ui.Run(this, () =>
+            if (MessageBox.Show(this, $"Удалить запись «{nameBox.Text}»?", "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            try
             {
+                UseWaitCursor = true;
                 if (selected is Client client) new ClientDB().DeleteClient(client.ClientId);
                 else if (selected is SupportSpecialist specialist) new SupportSpecialistDB().DeleteSpecialist(specialist.SpecialistId);
                 else if (selected is Equipment equipment) new EquipmentDB().DeleteEquipment(equipment.InventoryNumber);
-            }))
-            {
-                Ui.Notice(this, "Запись удалена.");
-                LoadData();
             }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            finally { UseWaitCursor = false; }
+            MessageBox.Show(this, "Запись удалена.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            LoadData();
         }
     }
 }

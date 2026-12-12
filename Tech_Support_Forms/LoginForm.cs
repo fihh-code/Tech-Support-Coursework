@@ -1,4 +1,4 @@
-using Tech_Support_Library;
+﻿using Tech_Support_Library;
 
 namespace Tech_Support_Forms
 {
@@ -23,29 +23,36 @@ namespace Tech_Support_Forms
         {
             if (string.IsNullOrWhiteSpace(nameBox.Text))
             {
-                Ui.Notice(this, "Введите ФИО.");
+                MessageBox.Show(this, "Введите ФИО.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 nameBox.Focus();
                 return;
             }
             if (!int.TryParse(idBox.Text, out int id) || id <= 0)
             {
-                Ui.Notice(this, "Введите положительный целочисленный ID.");
+                MessageBox.Show(this, "Введите положительный целочисленный ID.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 idBox.Focus();
                 return;
             }
 
             IRequestCommunication? user = null;
-            if (!Ui.Run(this, () =>
+            try
             {
+                UseWaitCursor = true;
                 if (roleBox.SelectedIndex == 0)
                     user = new ClientDB().GetClient(id);
                 else
                     user = new SupportSpecialistDB().GetSpecialist(id);
-            })) return;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Ui.ErrorText(ex), "Не удалось выполнить действие", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            finally { UseWaitCursor = false; }
 
             if (user == null || !string.Equals(user.ParticipantName.Trim(), nameBox.Text.Trim(), StringComparison.OrdinalIgnoreCase))
             {
-                Ui.Notice(this, "Пользователь не найден. Проверьте роль, ФИО и ID.");
+                MessageBox.Show(this, "Пользователь не найден. Проверьте роль, ФИО и ID.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
