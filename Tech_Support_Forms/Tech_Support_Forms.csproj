@@ -1,22 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows</TargetFramework>
-    <Nullable>enable</Nullable>
-    <UseWindowsForms>true</UseWindowsForms>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net9.0-windows</TargetFramework>
+		<Nullable>enable</Nullable>
+		<UseWindowsForms>true</UseWindowsForms>
+		<ImplicitUsings>enable</ImplicitUsings>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
-    <PackageReference Include="System.Configuration.ConfigurationManager" Version="11.0.1" />
-  </ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.23" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <Reference Include="Tech_Support_Library">
-      <HintPath>..\Tech_Support_Library\obj\Debug\net9.0\Tech_Support_Library.dll</HintPath>
-    </Reference>
-  </ItemGroup>
+	<ItemGroup>
+		<Reference Include="Tech_Support_Library">
+			<HintPath>..\Tech_Support_Library\bin\Debug\net9.0\Tech_Support_Library.dll</HintPath>
+		</Reference>
+	</ItemGroup>
 
 </Project>
