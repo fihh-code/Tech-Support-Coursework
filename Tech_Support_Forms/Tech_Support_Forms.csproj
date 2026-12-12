@@ -8,4 +8,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Tech_Support_Library">
+      <HintPath>..\Tech_Support_Library\obj\Debug\net9.0\Tech_Support_Library.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
 </Project>
