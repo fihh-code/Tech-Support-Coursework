@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices.Swift;
+using System.Runtime.InteropServices.Swift;
 
 namespace Tech_Support_Library
 {
@@ -50,7 +50,7 @@ namespace Tech_Support_Library
         {
             if (Status == newStatus) return;
             if (Status == RequestStatus.Closed) throw new InvalidOperationException("Закрытую заявку нельзя изменить");
-            if (Status == RequestStatus.Closed && Result ==null) throw new InvalidOperationException("Укажите результат работы");
+            if (newStatus == RequestStatus.Closed && string.IsNullOrWhiteSpace(Result.WorkDescription)) throw new InvalidOperationException("Укажите результат работы");
 
             RequestStatus oldStatus = Status;
             Status = newStatus;
@@ -83,7 +83,7 @@ namespace Tech_Support_Library
                 AddMessage(message);
         }
 
-        public RequestResult? Result { get; private set; }
+        public RequestResult Result { get; }
         public void CloseRequest(string workDescription)
         {
             if (Status != RequestStatus.InProgress)
@@ -143,7 +143,7 @@ namespace Tech_Support_Library
             return GetInfo();
         }
 
-        internal void RestoreValues(Client client, SupportSpecialist? specialist, RequestResult? result)
+        internal void RestoreValues(Client client, SupportSpecialist? specialist, string? workDescription, DateTime? closedAt)
         {
             Client = client ?? throw new ArgumentNullException(nameof(client));
             client.Requests.Add(this);
@@ -153,7 +153,13 @@ namespace Tech_Support_Library
             if (specialist != null)
                 specialist.AssignedRequests.Add(this);
 
-            Result = result;
+            if (Status == RequestStatus.Closed)
+            {
+                if (string.IsNullOrWhiteSpace(workDescription) || !closedAt.HasValue)
+                    throw new InvalidOperationException("У закрытой заявки отсутствует результат работы");
+
+                Result.CloseRequest(workDescription, closedAt.Value);
+            }
         }
 
 

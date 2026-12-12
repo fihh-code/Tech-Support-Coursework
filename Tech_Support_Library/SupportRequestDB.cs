@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Collections.Generic;
 using System.Configuration;
@@ -107,18 +107,12 @@ namespace Tech_Support_Library
                 throw new InvalidOperationException("Неизвестный тип заявки");
             }
 
-            RequestResult? result = null;
             int resultColumn = reader.GetOrdinal("WorkDescription");
+            int closedAtColumn = reader.GetOrdinal("ClosedAt");
+            string? workDescription = reader.IsDBNull(resultColumn) ? null : reader.GetString(resultColumn);
+            DateTime? closedAt = reader.IsDBNull(closedAtColumn) ? null : reader.GetDateTime(closedAtColumn);
 
-            if (!reader.IsDBNull(resultColumn))
-            {
-                result = new RequestResult(
-                    reader.GetString(resultColumn),
-                    reader.GetDateTime(reader.GetOrdinal("ClosedAt"))
-                );
-            }
-
-            request.RestoreValues(client, specialist, result);
+            request.RestoreValues(client, specialist, workDescription, closedAt);
 
             return request;
         }
@@ -273,18 +267,16 @@ namespace Tech_Support_Library
             if (request.RequestNumber <= 0)
                 throw new InvalidOperationException("Заявка не сохранена в базе");
 
-            if (request.Status == SupportRequest.RequestStatus.Closed
-                && request.Result == null)
+            bool isClosed = request.Status == SupportRequest.RequestStatus.Closed;
+
+            if (isClosed && string.IsNullOrWhiteSpace(request.Result.WorkDescription))
                 throw new InvalidOperationException("Не указан результат закрытия");
 
             object specialistId =
                 (object?)request.AssignedSpecialist?.SpecialistId ?? DBNull.Value;
 
-            object workDescription =
-                (object?)request.Result?.WorkDescription ?? DBNull.Value;
-
-            object closedAt =
-                (object?)request.Result?.ClosedAt ?? DBNull.Value;
+            object workDescription = isClosed ? request.Result.WorkDescription : DBNull.Value;
+            object closedAt = isClosed ? request.Result.ClosedAt : DBNull.Value;
 
             using (SqlConnection connection = new SqlConnection(connectionString))
             using (SqlCommand command = new SqlCommand("dbo.UpdateRequest", connection))
