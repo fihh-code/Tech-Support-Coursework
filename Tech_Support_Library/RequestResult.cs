@@ -8,9 +8,20 @@ namespace Tech_Support_Library
 {
     public class RequestResult
     {
-        public string WorkDescription { get; }
-        public DateTime ClosedAt { get; }
+        public string WorkDescription { get; private set; }
+        public DateTime ClosedAt { get; private set; }
 
+        public void CloseRequest(string workDescription, DateTime closedAt)
+        {
+            if (string.IsNullOrWhiteSpace(workDescription))
+                throw new ArgumentException("Укажите результат работы");
+
+            WorkDescription = workDescription.Trim();
+            ClosedAt = closedAt;
+        }
+
+
+        public RequestResult(){ }
         public RequestResult(string workDescription, DateTime closedAt)
         {
             if (string.IsNullOrWhiteSpace(workDescription))
@@ -19,5 +30,6 @@ namespace Tech_Support_Library
             WorkDescription = workDescription.Trim();
             ClosedAt = closedAt;
         }
+
     }
 }

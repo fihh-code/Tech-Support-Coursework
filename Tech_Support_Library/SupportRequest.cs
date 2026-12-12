@@ -89,7 +89,7 @@ namespace Tech_Support_Library
             if (Status != RequestStatus.InProgress)
                 throw new InvalidOperationException("Закрыть можно только заявку в работе");
 
-            Result = new RequestResult(workDescription, DateTime.Now);
+            Result.CloseRequest(workDescription, DateTime.Now);
             ChangeStatus(RequestStatus.Closed);
         }
 
@@ -165,6 +165,7 @@ namespace Tech_Support_Library
                 throw new ArgumentException("Описание не может быть пустым", nameof(description));
             }
 
+            Result = new RequestResult();
             Description = description.Trim();
             Priority = priority;
             DateOfCreate = DateTime.Now;
