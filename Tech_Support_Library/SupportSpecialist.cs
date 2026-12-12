@@ -73,6 +73,15 @@ namespace Tech_Support_Library
             request.ChangeStatus(SupportRequest.RequestStatus.InProgress);
         }
 
+        public void ChangeInfo(string fullName, string email)
+        {
+            if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email))
+                throw new ArgumentException("Имя и почта не могут быть пустыми");
+
+            SpecialistName = fullName.Trim();
+            SpecialistEmail = email.Trim();
+        }
+
         public SupportSpecialist(string fullName, string email)
         {
             if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email))

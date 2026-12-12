@@ -64,6 +64,15 @@ namespace Tech_Support_Library
             ClientId = newId;
         }
 
+        public void ChangeInfo(string fullName, string email)
+        {
+            if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email))
+                throw new ArgumentException("Имя и почта не могут быть пустыми");
+
+            FullName = fullName.Trim();
+            Email = email.Trim();
+        }
+
         public Client(string fullName, string email)
         {
             if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email))
