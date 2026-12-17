@@ -8,6 +8,8 @@ namespace Tech_Support_Library
 {
     public class RequestMessageDB
     {
+        public event EventHandler? MessageReceived;
+
         private readonly string connectionString =
             ConfigurationManager.ConnectionStrings["TechSupportDB"]?.ConnectionString
             ?? throw new InvalidOperationException("Не найдена строка подключения TechSupportDB");
@@ -52,7 +54,38 @@ namespace Tech_Support_Library
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
 
-            request.RestoreMessages(GetMessages(request.RequestNumber));
+            List<RequestMessage> messages = GetMessages(request.RequestNumber);
+            request.Messages.Clear();
+            request.Messages.AddRange(messages);
+        }
+
+        // Сравниваем идентификаторы уже загруженных сообщений с данными БД.
+        // Старые сообщения не вызывают событие при повторной проверке таймером.
+        public bool RefreshMessages(SupportRequest request, CommunicationRole recipientRole)
+        {
+            List<RequestMessage> messages = GetMessages(request.RequestNumber);
+            HashSet<int> knownIds = new HashSet<int>();
+            foreach (RequestMessage message in request.Messages)
+                knownIds.Add(message.MessageId);
+
+            bool changed = messages.Count != request.Messages.Count;
+            bool received = false;
+            foreach (RequestMessage message in messages)
+            {
+                if (!knownIds.Contains(message.MessageId))
+                {
+                    changed = true;
+                    if (message.SenderRole != recipientRole)
+                        received = true;
+                }
+            }
+
+            if (!changed) return false;
+            request.Messages.Clear();
+            request.Messages.AddRange(messages);
+            if (received)
+                MessageReceived?.Invoke(this, EventArgs.Empty);
+            return true;
         }
 
         public void InsertMessage(RequestMessage message)

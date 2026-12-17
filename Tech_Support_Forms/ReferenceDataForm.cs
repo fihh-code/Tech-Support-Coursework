@@ -94,6 +94,9 @@ namespace Tech_Support_Forms
             nameLabel.Text = section == 2 ? "Название оборудования" : "ФИО";
             secondLabel.Text = section == 2 ? "Расположение" : "Электронная почта";
             secondBox.MaxLength = section == 2 ? 100 : 150;
+            secondBox.PlaceholderText = section == 2 ? "Например, кабинет 305" : "name@example.com";
+            nameBox.PlaceholderText = section == 2 ? "Название оборудования" : "Иванов Иван Иванович";
+            inventoryBox.PlaceholderText = "Например, 001";
             nameBox.Clear();
             secondBox.Clear();
             deleteButton.Enabled = false;
@@ -164,7 +167,13 @@ namespace Tech_Support_Forms
                 MessageBox.Show(this, "Заполните все поля записи.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            if (section != 2 && (!System.Net.Mail.MailAddress.TryCreate(second, out var address) || address.Address != second))
+            if (section != 2 && !Ui.IsValidName(name))
+            {
+                MessageBox.Show(this, "Введите имя или ФИО буквами.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                nameBox.Focus();
+                return;
+            }
+            if (section != 2 && (!System.Net.Mail.MailAddress.TryCreate(second, out var address) || address.Address != second || !address.Host.Contains('.')))
             {
                 MessageBox.Show(this, "Введите корректный адрес электронной почты.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 secondBox.Focus();

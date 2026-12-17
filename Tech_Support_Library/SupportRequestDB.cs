@@ -1,4 +1,4 @@
-
+﻿
 using System;
 using System.Collections.Generic;
 using System.Configuration;
@@ -76,14 +76,7 @@ namespace Tech_Support_Library
                     reader.GetString(reader.GetOrdinal("EquipmentLocation"))
                 );
 
-                request = new EquipmentRequest(
-                    number,
-                    description,
-                    priority,
-                    status,
-                    dateOfCreate,
-                    device
-                );
+                request = new EquipmentRequest(description, priority, device);
             }
             else if (requestType == "Software")
             {
@@ -92,28 +85,33 @@ namespace Tech_Support_Library
                         reader.GetString(reader.GetOrdinal("SoftwareAction"))
                     );
 
-                request = new SoftwareRequest(
-                    number,
-                    description,
-                    priority,
-                    status,
-                    dateOfCreate,
-                    reader.GetString(reader.GetOrdinal("SoftwareName")),
-                    action
-                );
+                request = new SoftwareRequest(description, priority, reader.GetString(reader.GetOrdinal("SoftwareName")), action);
             }
             else
             {
                 throw new InvalidOperationException("Неизвестный тип заявки");
             }
 
+            request.ChangeRequestNumber(number);
+            request.ChangeDateOfCreate(dateOfCreate);
+            request.Client = client;
+            if (specialist != null)
+                request.AssignedSpecialist = specialist;
+
             int resultColumn = reader.GetOrdinal("WorkDescription");
             int closedAtColumn = reader.GetOrdinal("ClosedAt");
             string? workDescription = reader.IsDBNull(resultColumn) ? null : reader.GetString(resultColumn);
             DateTime? closedAt = reader.IsDBNull(closedAtColumn) ? null : reader.GetDateTime(closedAtColumn);
 
-            request.RestoreValues(client, specialist, workDescription, closedAt);
+            if (status == SupportRequest.RequestStatus.Closed)
+            {
+                if (string.IsNullOrWhiteSpace(workDescription) || !closedAt.HasValue)
+                    throw new InvalidOperationException("У закрытой заявки отсутствует результат работы");
+                request.Result.WorkDescription = workDescription;
+                request.Result.ClosedAt = closedAt.Value;
+            }
 
+            request.Status = status;
             return request;
         }
 

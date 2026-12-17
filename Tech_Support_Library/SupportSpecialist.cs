@@ -49,7 +49,7 @@ namespace Tech_Support_Library
             if (request.Status != SupportRequest.RequestStatus.InProgress)
                 throw new InvalidOperationException("Переписка доступна только по заявкам в работе");
 
-            request.AddMessage(new RequestMessage(requestNumber, sender.ParticipantName, sender.Role, message, DateTime.Now));
+            request.Messages.Add(new RequestMessage(requestNumber, sender.ParticipantName, sender.Role, message, DateTime.Now));
         }
 
         internal void ChangeSpecialistId(int newId)
@@ -61,16 +61,6 @@ namespace Tech_Support_Library
                 throw new InvalidOperationException("Номер специалиста уже установлен");
 
             SpecialistId = newId;
-        }
-
-        public void TakeRequest(SupportRequest request)
-        {
-            if (request == null)
-                throw new ArgumentNullException(nameof(request));
-
-            request.AssignSpecialist(this);
-            AssignedRequests.Add(request);
-            request.ChangeStatus(SupportRequest.RequestStatus.InProgress);
         }
 
         public void ChangeInfo(string fullName, string email)

@@ -32,13 +32,5 @@ namespace Tech_Support_Library
             SoftwareName = softwareName.Trim();
             Action = action;
         }
-        internal SoftwareRequest(int number,string description,RequestPriority priority,RequestStatus status,DateTime dateOfCreate,string softwareName,SoftwareAction action): base(number, description, priority, status, dateOfCreate)
-        {
-            if (string.IsNullOrWhiteSpace(softwareName))
-                throw new ArgumentException("Укажите название программы");
-
-            SoftwareName = softwareName.Trim();
-            Action = action;
-        }
     }
 }

@@ -17,6 +17,8 @@ namespace Tech_Support_Forms
             priorityBox.SelectedIndex = 1;
             actionBox.Items.AddRange(new object[] { "Установка", "Настройка", "Устранение ошибки" });
             actionBox.SelectedIndex = 0;
+            softwareNameBox.Items.AddRange(new object[] { "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Outlook", "1С:Предприятие", "Microsoft Teams", "Google Chrome", "Mozilla Firefox", "Windows", "Другое ПО" });
+            softwareNameBox.SelectedIndex = -1;
             TypeChanged(null, EventArgs.Empty);
         }
 
@@ -65,7 +67,9 @@ namespace Tech_Support_Forms
                     else if (request is SoftwareRequest software)
                     {
                         softwareRadio.Checked = true;
-                        softwareNameBox.Text = software.SoftwareName;
+                        if (!softwareNameBox.Items.Contains(software.SoftwareName))
+                            softwareNameBox.Items.Add(software.SoftwareName);
+                        softwareNameBox.SelectedItem = software.SoftwareName;
                         actionBox.SelectedIndex = (int)software.Action;
                     }
                     equipmentRadio.Enabled = softwareRadio.Enabled = false;
@@ -113,9 +117,9 @@ namespace Tech_Support_Forms
                 equipmentBox.Focus();
                 return;
             }
-            if (requestNumber == 0 && softwareRadio.Checked && string.IsNullOrWhiteSpace(softwareNameBox.Text))
+            if (requestNumber == 0 && softwareRadio.Checked && softwareNameBox.SelectedIndex < 0)
             {
-                MessageBox.Show(this, "Введите название программы.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Выберите программу из списка.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 softwareNameBox.Focus();
                 return;
             }
@@ -133,7 +137,7 @@ namespace Tech_Support_Forms
                         request = new EquipmentRequest(descriptionBox.Text, priority, equipmentList[equipmentBox.SelectedIndex]);
                     else
                         request = new SoftwareRequest(descriptionBox.Text, priority, softwareNameBox.Text, (SoftwareRequest.SoftwareAction)actionBox.SelectedIndex);
-                    request.AssignClient(client);
+                    request.Client = client;
                     db.InsertRequest(request);
                     requestNumber = request.RequestNumber;
                 }

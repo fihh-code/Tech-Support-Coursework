@@ -48,7 +48,7 @@ namespace Tech_Support_Library
             if (request.Status != SupportRequest.RequestStatus.InProgress)
                 throw new InvalidOperationException("Переписка доступна только по заявкам в работе");
 
-            request.AddMessage(new RequestMessage(requestNumber, sender.ParticipantName, sender.Role, message, DateTime.Now));
+            request.Messages.Add(new RequestMessage(requestNumber, sender.ParticipantName, sender.Role, message, DateTime.Now));
         }
 
 

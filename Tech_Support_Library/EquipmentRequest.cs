@@ -23,10 +23,5 @@ namespace Tech_Support_Library
         {
             Device = device ?? throw new ArgumentNullException(nameof(device));
         }
-        internal EquipmentRequest(int number,string description,RequestPriority priority,RequestStatus status,DateTime dateOfCreate,Equipment device): base(number, description, priority, status, dateOfCreate)
-        {
-            Device = device ?? throw new ArgumentNullException(nameof(device));
-        }
-
     }
 }

@@ -13,7 +13,7 @@ namespace Tech_Support_Forms
         private Label nameLabel = null!;
         private TextBox nameBox = null!;
         private Label idLabel = null!;
-        private TextBox idBox = null!;
+        private MaskedTextBox idBox = null!;
         private Button loginButton = null!;
         private Label helpLabel = null!;
 
@@ -33,7 +33,7 @@ namespace Tech_Support_Forms
             nameLabel = new Label();
             nameBox = new TextBox();
             idLabel = new Label();
-            idBox = new TextBox();
+            idBox = new MaskedTextBox();
             loginButton = new Button();
             helpLabel = new Label();
             SuspendLayout();
@@ -97,7 +97,8 @@ namespace Tech_Support_Forms
             idBox.Size = new Size(405, 30);
             idBox.Name = "idBox";
             idBox.TabIndex = 7;
-            idBox.MaxLength = 10;
+            idBox.Mask = "9999999999";
+            idBox.TextMaskFormat = MaskFormat.ExcludePromptAndLiterals;
             loginButton.Location = new Point(32, 341);
             loginButton.Size = new Size(405, 43);
             loginButton.Name = "loginButton";

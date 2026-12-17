@@ -6,6 +6,11 @@ namespace Tech_Support_Forms
 {
     internal static class Ui
     {
+        public static bool IsValidName(string name)
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(name.Trim(), @"^\p{L}+\.?(?:[ \-’']+\p{L}+\.?)*$");
+        }
+
         public static string Status(SupportRequest.RequestStatus status)
         {
             if (status == SupportRequest.RequestStatus.New) return "Новая";
@@ -82,7 +87,8 @@ namespace Tech_Support_Forms
                 throw new InvalidOperationException("Эта заявка уже принята или недоступна.");
             SupportSpecialist? specialist = new SupportSpecialistDB().GetSpecialist(user.ParticipantId);
             if (specialist == null) throw new InvalidOperationException("Специалист не найден в справочнике.");
-            specialist.TakeRequest(request);
+            request.AssignedSpecialist = specialist;
+            request.ChangeStatus(SupportRequest.RequestStatus.InProgress);
             new SupportRequestDB().UpdateRequest(request);
         }
     }

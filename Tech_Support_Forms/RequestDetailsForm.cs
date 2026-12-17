@@ -8,11 +8,18 @@ namespace Tech_Support_Forms
         private IRequestCommunication user = null!;
         private int requestNumber;
         private SupportRequest? current;
+        private readonly System.Windows.Forms.Timer messageTimer;
+        private RequestMessageDB? messageDb;
         private string statusNotice = "Заявка завершена.";
 
         public RequestDetailsForm()
         {
             InitializeComponent();
+            components ??= new System.ComponentModel.Container();
+            messageTimer = new System.Windows.Forms.Timer(components);
+            messageTimer.Interval = 2000;
+            messageTimer.Tick += MessageTimer_Tick;
+            FormClosed += RequestDetailsForm_FormClosed;
             closeButton.DialogResult = DialogResult.Cancel;
             priorityBox.Items.AddRange(new object[] { "Низкий", "Средний", "Высокий" });
             priorityBox.SelectedIndex = 1;
@@ -30,6 +37,51 @@ namespace Tech_Support_Forms
         private void Form_Shown(object? sender, EventArgs e)
         {
             Reload();
+        }
+
+        private void RequestDetailsForm_FormClosed(object? sender, FormClosedEventArgs e)
+        {
+            messageTimer.Stop();
+            if (messageDb != null)
+                messageDb.MessageReceived -= MessageDb_MessageReceived;
+        }
+
+        private void MessageDb_MessageReceived(object? sender, EventArgs e)
+        {
+            chatHint.Text = "Получено новое сообщение.";
+        }
+
+        private void MessageTimer_Tick(object? sender, EventArgs e)
+        {
+            if (current == null || messageDb == null) return;
+            messageTimer.Stop();
+            try
+            {
+                SupportRequest request = ReadAvailableRequest();
+                // Если заявка принята, закрыта или изменена другим пользователем,
+                // обновляем её карточку, сохраняя известные идентификаторы сообщений.
+                if (request.Status != current.Status || request.Priority != current.Priority ||
+                    request.Description != current.Description || request.AssignedSpecialist?.SpecialistId != current.AssignedSpecialist?.SpecialistId)
+                {
+                    request.Messages.AddRange(current.Messages);
+                    current = request;
+                    ShowRequest();
+                }
+                if (messageDb.RefreshMessages(current, user.Role))
+                    RenderChat(current);
+                if (chatHint.Text == "Не удалось обновить переписку. Повторяем проверку.")
+                    UpdateActions();
+            }
+            catch
+            {
+                // Ошибка фоновой проверки не прерывает работу пользователя диалоговым окном.
+                chatHint.Text = "Не удалось обновить переписку. Повторяем проверку.";
+            }
+            finally
+            {
+                if (!IsDisposed && !Disposing)
+                    messageTimer.Start();
+            }
         }
 
         private void MessageBox_TextChanged(object? sender, EventArgs e)
@@ -54,13 +106,19 @@ namespace Tech_Support_Forms
         private void Reload()
         {
             if (user == null) return;
+            messageTimer.Stop();
             SupportRequest request;
             try
             {
                 UseWaitCursor = true;
                 request = ReadAvailableRequest();
                 // Переписка загружается в тот же объект заявки, который связан с обоими участниками.
-                new RequestMessageDB().LoadMessages(request);
+                if (messageDb == null)
+                {
+                    messageDb = new RequestMessageDB();
+                    messageDb.MessageReceived += MessageDb_MessageReceived;
+                }
+                messageDb.LoadMessages(request);
             }
             catch (Exception ex)
             {
@@ -74,8 +132,20 @@ namespace Tech_Support_Forms
                 UpdateActions();
                 return;
             }
-            finally { UseWaitCursor = false; }
+            finally
+            {
+                UseWaitCursor = false;
+                if (!IsDisposed && !Disposing)
+                    messageTimer.Start();
+            }
             current = request;
+            ShowRequest();
+            RenderChat(current);
+        }
+
+        private void ShowRequest()
+        {
+            if (current == null) return;
             statusLabel.Text = Ui.Status(current.Status);
             statusLabel.ForeColor = current.Status == SupportRequest.RequestStatus.Closed ? Color.FromArgb(24, 110, 70) : Color.FromArgb(36, 89, 166);
             string target = Ui.Target(current);
@@ -96,7 +166,6 @@ namespace Tech_Support_Forms
             else
                 resultBox.Text = "Результат появится после завершения заявки.";
             priorityBox.SelectedIndex = (int)current.Priority;
-            RenderChat(current);
             UpdateActions();
         }
 
@@ -137,7 +206,7 @@ namespace Tech_Support_Forms
             if (current == null) chatHint.Text = "Переписка недоступна.";
             else if (current.Status == SupportRequest.RequestStatus.New) chatHint.Text = "Переписка откроется после принятия заявки.";
             else if (current.Status == SupportRequest.RequestStatus.Closed) chatHint.Text = "Заявка закрыта. История доступна для чтения.";
-            else chatHint.Text = "Для получения новых сообщений нажмите «Обновить».";
+            else chatHint.Text = "Новые сообщения загружаются автоматически.";
         }
 
         private void RefreshButton_Click(object? sender, EventArgs e)
@@ -229,7 +298,9 @@ namespace Tech_Support_Forms
                     SupportRequest request = ReadAvailableRequest();
                     if (!Ui.CanWork(user, request)) throw new InvalidOperationException("Заявку может завершить только назначенный специалист.");
                     request.StatusChanged += Request_StatusChanged;
-                    request.CloseRequest(form.WorkDescription);
+                    request.Result.WorkDescription = form.WorkDescription;
+                    request.Result.ClosedAt = DateTime.Now;
+                    request.ChangeStatus(SupportRequest.RequestStatus.Closed);
                     request.StatusChanged -= Request_StatusChanged;
                     new SupportRequestDB().UpdateRequest(request);
                     MessageBox.Show(this, statusNotice, "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);

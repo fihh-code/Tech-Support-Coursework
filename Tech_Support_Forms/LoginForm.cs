@@ -21,9 +21,9 @@ namespace Tech_Support_Forms
 
         private void LoginButton_Click(object? sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(nameBox.Text))
+            if (!Ui.IsValidName(nameBox.Text))
             {
-                MessageBox.Show(this, "Введите ФИО.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Введите имя или ФИО буквами.", "Техническая поддержка", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 nameBox.Focus();
                 return;
             }

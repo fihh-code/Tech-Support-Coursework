@@ -16,7 +16,7 @@ namespace Tech_Support_Forms
         private Label locationLabel = null!;
         private Panel softwarePanel = null!;
         private Label softwareNameLabel = null!;
-        private TextBox softwareNameBox = null!;
+        private ComboBox softwareNameBox = null!;
         private Label actionLabel = null!;
         private ComboBox actionBox = null!;
         private Label softwareHint = null!;
@@ -47,7 +47,7 @@ namespace Tech_Support_Forms
             locationLabel = new Label();
             softwarePanel = new Panel();
             softwareNameLabel = new Label();
-            softwareNameBox = new TextBox();
+            softwareNameBox = new ComboBox();
             actionLabel = new Label();
             actionBox = new ComboBox();
             softwareHint = new Label();
@@ -140,7 +140,7 @@ namespace Tech_Support_Forms
             softwareNameBox.Size = new Size(320, 30);
             softwareNameBox.Name = "softwareNameBox";
             softwareNameBox.TabIndex = 1;
-            softwareNameBox.MaxLength = 150;
+            softwareNameBox.DropDownStyle = ComboBoxStyle.DropDownList;
             actionLabel.Location = new Point(350, 6);
             actionLabel.Size = new Size(236, 22);
             actionLabel.Name = "actionLabel";
