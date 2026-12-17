@@ -8,7 +8,14 @@ namespace Tech_Support_Forms
     {
         public static bool IsValidName(string name)
         {
-            return System.Text.RegularExpressions.Regex.IsMatch(name.Trim(), @"^\p{L}+\.?(?:[ \-’']+\p{L}+\.?)*$");
+            name = name.Trim();
+            if (name.Length == 0 || !char.IsLetter(name[0])) return false;
+            foreach (char symbol in name)
+            {
+                if (!char.IsLetter(symbol) && symbol != ' ' && symbol != '-' && symbol != '’' && symbol != '\'' && symbol != '.')
+                    return false;
+            }
+            return char.IsLetter(name[name.Length - 1]) || name[name.Length - 1] == '.';
         }
 
         public static string Status(SupportRequest.RequestStatus status)

@@ -97,7 +97,7 @@ namespace Tech_Support_Forms
             idBox.Size = new Size(405, 30);
             idBox.Name = "idBox";
             idBox.TabIndex = 7;
-            idBox.Mask = "9999999999";
+            idBox.Mask = "00000";
             idBox.TextMaskFormat = MaskFormat.ExcludePromptAndLiterals;
             loginButton.Location = new Point(32, 341);
             loginButton.Size = new Size(405, 43);
